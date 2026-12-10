@@ -120,9 +120,24 @@ func createIcon(size: CGFloat) -> NSImage {
 }
 
 let fileManager = FileManager.default
-let iconsetDir = "Resources/AppIcon.iconset"
-try? fileManager.removeItem(atPath: iconsetDir)
-try? fileManager.createDirectory(atPath: iconsetDir, withIntermediateDirectories: true)
+let scriptURL = URL(fileURLWithPath: #filePath).standardizedFileURL
+let repoRootURL = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
+let iconsetURL: URL
+if CommandLine.arguments.count > 1 {
+    iconsetURL = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
+} else {
+    iconsetURL = repoRootURL.appendingPathComponent("Resources/AppIcon.iconset", isDirectory: true)
+}
+
+do {
+    if fileManager.fileExists(atPath: iconsetURL.path) {
+        try fileManager.removeItem(at: iconsetURL)
+    }
+    try fileManager.createDirectory(at: iconsetURL, withIntermediateDirectories: true)
+} catch {
+    fputs("Error preparing iconset directory at \(iconsetURL.path): \(error)\n", stderr)
+    exit(1)
+}
 
 let sizes: [(String, CGFloat)] = [
     ("icon_16x16.png", 16),
@@ -139,11 +154,18 @@ let sizes: [(String, CGFloat)] = [
 
 for (name, size) in sizes {
     let img = createIcon(size: size)
-    if let tiffData = img.tiffRepresentation,
-       let bitmap = NSBitmapImageRep(data: tiffData),
-       let pngData = bitmap.representation(using: .png, properties: [:]) {
-        let path = "\(iconsetDir)/\(name)"
-        try? pngData.write(to: URL(fileURLWithPath: path))
+    guard let tiffData = img.tiffRepresentation,
+          let bitmap = NSBitmapImageRep(data: tiffData),
+          let pngData = bitmap.representation(using: .png, properties: [:]) else {
+        fputs("Error: Failed to render PNG data for \(name)\n", stderr)
+        exit(1)
+    }
+    let fileURL = iconsetURL.appendingPathComponent(name)
+    do {
+        try pngData.write(to: fileURL)
+    } catch {
+        fputs("Error writing \(fileURL.path): \(error)\n", stderr)
+        exit(1)
     }
 }
-print("Generated all icon sizes in \(iconsetDir)")
+print("Generated all icon sizes in \(iconsetURL.path)")
