@@ -3,11 +3,45 @@ import XCTest
 
 final class PowerAssertionIntegrationTests: XCTestCase {
     func testSystemAssertionRegistration() throws {
-        let testReason = "BluePill-Test-\(ProcessInfo.processInfo.processIdentifier)"
+        let testReason = "BluePill-Test-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
         let manager = PowerAssertionManager(reason: testReason)
+        defer { manager.deactivate() }
+
         XCTAssertTrue(manager.activate())
 
-        // Run pmset -g assertions and verify our assertion name appears
+        // Run pmset -g assertions and verify all 3 assertion types appear for testReason
+        let output = try runPmsetAssertions()
+        let matchingLines = output
+            .components(separatedBy: .newlines)
+            .filter { $0.contains(testReason) }
+
+        XCTAssertTrue(
+            output.contains(testReason),
+            "pmset assertions should include BluePill assertion: \(output)"
+        )
+
+        let expectedAssertionTypes = [
+            "PreventUserIdleDisplaySleep",
+            "PreventUserIdleSystemSleep",
+            "PreventSystemSleep"
+        ]
+        for assertionType in expectedAssertionTypes {
+            XCTAssertTrue(
+                matchingLines.contains { $0.contains(assertionType) },
+                "pmset assertions for \(testReason) should include \(assertionType). Found lines: \(matchingLines)"
+            )
+        }
+
+        manager.deactivate()
+
+        let verifyOutput = try runPmsetAssertions()
+        XCTAssertFalse(
+            verifyOutput.contains(testReason),
+            "pmset assertions should not contain BluePill test reason after deactivation"
+        )
+    }
+
+    private func runPmsetAssertions() throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         process.arguments = ["-g", "assertions"]
@@ -18,29 +52,6 @@ final class PowerAssertionIntegrationTests: XCTestCase {
         process.waitUntilExit()
 
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: data, encoding: .utf8) ?? ""
-
-        XCTAssertTrue(
-            output.contains(testReason),
-            "pmset assertions should include BluePill assertion: \(output)"
-        )
-
-        manager.deactivate()
-
-        let verifyProcess = Process()
-        verifyProcess.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-        verifyProcess.arguments = ["-g", "assertions"]
-        let verifyPipe = Pipe()
-        verifyProcess.standardOutput = verifyPipe
-        try verifyProcess.run()
-        verifyProcess.waitUntilExit()
-
-        let verifyData = verifyPipe.fileHandleForReading.readDataToEndOfFile()
-        let verifyOutput = String(data: verifyData, encoding: .utf8) ?? ""
-
-        XCTAssertFalse(
-            verifyOutput.contains(testReason),
-            "pmset assertions should not contain BluePill test reason after deactivation"
-        )
+        return String(data: data, encoding: .utf8) ?? ""
     }
 }
