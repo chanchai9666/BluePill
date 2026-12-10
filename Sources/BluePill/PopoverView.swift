@@ -4,8 +4,33 @@ public struct PopoverView: View {
     @ObservedObject public var appState: AppState
     public var onQuit: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHoveringQuit = false
     @State private var launchAtLogin = false
+
+    private var activeStatusColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.30, green: 0.85, blue: 0.48)
+            : Color(red: 0.08, green: 0.50, blue: 0.22)
+    }
+
+    private var timerTextColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.25, green: 0.72, blue: 0.98)
+            : Color(red: 0.00, green: 0.42, blue: 0.82)
+    }
+
+    private var batteryWarningTextColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.98, green: 0.75, blue: 0.30)
+            : Color(red: 0.65, green: 0.32, blue: 0.02)
+    }
+
+    private var errorTextColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.98, green: 0.45, blue: 0.45)
+            : Color(red: 0.72, green: 0.10, blue: 0.10)
+    }
 
     public init(appState: AppState, onQuit: @escaping () -> Void) {
         self.appState = appState
@@ -33,7 +58,7 @@ public struct PopoverView: View {
                         .font(.system(size: 14, weight: .semibold))
                     Text(appState.isActive ? "● Active (Keeping Awake)" : "○ Inactive (Normal Sleep)")
                         .font(.system(size: 10))
-                        .foregroundColor(appState.isActive ? .green : .secondary)
+                        .foregroundColor(appState.isActive ? activeStatusColor : .secondary)
                 }
 
                 Spacer()
@@ -62,7 +87,7 @@ public struct PopoverView: View {
 
                 Text(appState.formattedElapsedTime)
                     .font(.system(size: 28, weight: .bold, design: .monospaced))
-                    .foregroundColor(appState.isActive ? .cyan : .secondary)
+                    .foregroundColor(appState.isActive ? timerTextColor : .secondary)
                     .tracking(1)
 
                 if appState.isActive, let remaining = appState.remainingSeconds {
@@ -75,11 +100,11 @@ public struct PopoverView: View {
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.primary.opacity(0.05))
+                    .fill(Color(nsColor: .controlBackgroundColor))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
             )
 
             // Duration Preset & Launch at Login Controls
@@ -101,16 +126,24 @@ public struct PopoverView: View {
                     .frame(maxWidth: 130, alignment: .trailing)
                 }
 
-                Toggle("Launch at Login", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { newValue in
-                        appState.setLaunchAtLogin(enabled: newValue)
-                        launchAtLogin = appState.isLaunchAtLoginEnabled
-                    }
-                ))
-                .font(.system(size: 12))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                HStack {
+                    Text("Launch at Login")
+                        .font(.system(size: 12))
+                        .foregroundColor(.primary)
+
+                    Spacer()
+
+                    Toggle("Launch at Login", isOn: Binding(
+                        get: { launchAtLogin },
+                        set: { newValue in
+                            appState.setLaunchAtLogin(enabled: newValue)
+                            launchAtLogin = appState.isLaunchAtLoginEnabled
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
             }
 
             // Error Message Banner
@@ -118,11 +151,11 @@ public struct PopoverView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 12))
-                        .foregroundColor(.red)
+                        .foregroundColor(errorTextColor)
 
                     Text(errorMessage)
                         .font(.system(size: 10.5))
-                        .foregroundColor(.red)
+                        .foregroundColor(errorTextColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .lineSpacing(2)
                 }
@@ -143,11 +176,11 @@ public struct PopoverView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "battery.50")
                         .font(.system(size: 12))
-                        .foregroundColor(.orange)
+                        .foregroundColor(batteryWarningTextColor)
 
                     Text("Running on battery. Connect a power adapter for extended awake sessions.")
                         .font(.system(size: 10.5))
-                        .foregroundColor(.orange)
+                        .foregroundColor(batteryWarningTextColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .lineSpacing(2)
                 }
@@ -155,7 +188,7 @@ public struct PopoverView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.orange.opacity(0.12))
+                        .fill(Color.orange.opacity(0.14))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
@@ -176,12 +209,12 @@ public struct PopoverView: View {
                 Button(action: onQuit) {
                     Text("Quit BluePill (⌘Q)")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.red)
+                        .foregroundColor(errorTextColor)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(
                             RoundedRectangle(cornerRadius: 5)
-                                .fill(isHoveringQuit ? Color.red.opacity(0.12) : Color.clear)
+                                .fill(isHoveringQuit ? errorTextColor.opacity(0.12) : Color.clear)
                         )
                 }
                 .buttonStyle(.plain)
@@ -194,6 +227,7 @@ public struct PopoverView: View {
         }
         .padding(16)
         .frame(width: 300)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             launchAtLogin = appState.isLaunchAtLoginEnabled
         }
